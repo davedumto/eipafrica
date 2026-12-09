@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFilter } from "./FilterStore";
-import { badgeClassForSlug } from "@/lib/listing-fields";
 
 type PreviewItem = {
   id: string;
@@ -19,6 +18,7 @@ type PreviewItem = {
   orgName: string;
   isVerified: boolean;
   isFeatured: boolean;
+  isClosed: boolean;
 };
 
 type PreviewOption = { slug: string; name: string };
@@ -45,6 +45,7 @@ export default function OpportunitiesTable() {
   const [items, setItems] = useState<PreviewItem[]>([]);
   const [types, setTypes] = useState<PreviewOption[]>([]);
   const [sectors, setSectors] = useState<PreviewOption[]>([]);
+  const [fellBackToClosed, setFellBackToClosed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -63,6 +64,7 @@ export default function OpportunitiesTable() {
         setItems(data.items ?? []);
         setTypes(data.types ?? []);
         setSectors(data.sectors ?? []);
+        setFellBackToClosed(Boolean(data.fellBackToClosed));
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -207,6 +209,11 @@ export default function OpportunitiesTable() {
           </button>
         </div>
       </div>
+      {!loading && !error && fellBackToClosed && (
+        <p className="note" style={{ marginBottom: 12 }}>
+          No live opportunities right now — showing recently closed ones instead.
+        </p>
+      )}
       <div className="tablewrap" role="table" aria-label="Live opportunities">
         <div className="row head" role="row">
           <span>TYPE</span>
@@ -230,7 +237,7 @@ export default function OpportunitiesTable() {
             !error &&
             out.map((l) => (
               <Link href={`/opportunities/${l.id}`} className="row" key={l.id} role="row">
-                <span className={`badge ${badgeClassForSlug(l.typeSlug)}`}>{l.typeName}</span>
+                <span className="type">{l.typeName}</span>
                 <span className="ttl">
                   <span className="t">
                     {l.title}
@@ -240,18 +247,25 @@ export default function OpportunitiesTable() {
                       </span>
                     )}
                   </span>
-                  <small>{l.sectorName}</small>
+                  {(l.sectorName || l.isClosed) && (
+                    <span className="ttl-meta">
+                      {l.sectorName && <span>{l.sectorName}</span>}
+                      {l.isClosed && <span className="closed-flag">{l.sectorName ? "· Closed" : "Closed"}</span>}
+                    </span>
+                  )}
                 </span>
-                <span className="c">{l.country}</span>
-                <span className="z">{l.dealLabel ?? "—"}</span>
-                <span className="s">{l.stage}</span>
+                <span className="foot-meta">
+                  <span className="c" data-empty={!l.country}>{l.country || "—"}</span>
+                  <span className="z" data-empty={!l.dealLabel}>{l.dealLabel ?? "—"}</span>
+                  <span className="s" data-empty={l.stage === "—"}>{l.stage}</span>
+                </span>
                 <span className="v">
                   {l.isVerified ? (
                     <>
                       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                         <path d="M2 6.5 4.8 9 10 3" />
                       </svg>
-                      VERIFIED
+                      Verified
                     </>
                   ) : (
                     "—"
@@ -260,14 +274,23 @@ export default function OpportunitiesTable() {
               </Link>
             ))}
           {!loading && !error && out.length === 0 && (
-            <div className="empty">No live opportunities match these filters right now.</div>
+            <div className="empty">
+              {fellBackToClosed
+                ? "No closed opportunities match these filters right now."
+                : "No live opportunities match these filters right now."}
+            </div>
           )}
         </div>
       </div>
-      <div className="note">
+      <div className="note" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <span id="count">
-          {loading ? "LOADING…" : `SHOWING ${out.length} OF ${items.length} LIVE LISTINGS`}
+          {loading
+            ? "LOADING…"
+            : `SHOWING ${out.length} OF ${items.length} ${fellBackToClosed ? "CLOSED" : "LIVE"} LISTINGS`}
         </span>
+        <Link className="btn-outline" href="/opportunities">
+          See all opportunities
+        </Link>
       </div>
     </>
   );
