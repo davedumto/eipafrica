@@ -21,6 +21,7 @@ import ListingGallery from "./ListingGallery";
 import {
   badgeClassForSlug,
   formatFieldValue,
+  formatUrgency,
   type FieldSchemaEntry,
 } from "@/lib/listing-fields";
 
@@ -37,8 +38,10 @@ export default async function ListingDetailPage({
   const [listing] = await db.select().from(listings).where(eq(listings.id, id)).limit(1);
 
   if (!listing) notFound();
-  if (listing.status !== "live") {
-    // Owners/admins could be allowed to preview non-live listings in a later pass; for now, treat as not found.
+  // Closed listings stay visible (read-only) so people can see what they
+  // missed; anything else non-live (draft/pending_review/paused) is still
+  // hidden from public view — owners/admins previewing those is a later pass.
+  if (listing.status !== "live" && listing.status !== "closed") {
     notFound();
   }
   if (listing.visibility === "private") notFound();
@@ -125,6 +128,7 @@ export default async function ListingDetailPage({
 
   const publicDocs = docs.filter((d) => d.tag === "public");
   const confidentialDocs = docs.filter((d) => d.tag === "confidential");
+  const urgency = formatUrgency(listing.deadlineAt);
 
   return (
     <div className="appshell">
@@ -133,12 +137,16 @@ export default async function ListingDetailPage({
         <div className="in">
           <div className="detail-head">
             {type && <span className={`badge ${badgeClassForSlug(type.slug)}`}>{type.name}</span>}
+            {listing.status === "closed" && <span className="badge badge-status-closed">Closed</span>}
             {listing.projectStage && <span className="eyebrow">{listing.projectStage.replace("_", " ").toUpperCase()}</span>}
             <h1>{listing.title}</h1>
             <div className="detail-meta">
               <span>{countryNames || listing.region || "—"}</span>
               {sector && <span>{sector.name}</span>}
               {listing.deadlineAt && <span>Closes {new Date(listing.deadlineAt).toLocaleDateString()}</span>}
+              {urgency && (
+                <span className={`closing closing--${urgency.level}`}>{urgency.label}</span>
+              )}
             </div>
           </div>
 
@@ -195,6 +203,20 @@ export default async function ListingDetailPage({
                 <dd>{countryNames || listing.region || "—"}</dd>
               </div>
             </div>
+            {listing.startDate && (
+              <div>
+                <span className="stat-icon">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                    <rect x="2" y="3" width="12" height="11" rx="2" />
+                    <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" strokeLinecap="round" />
+                  </svg>
+                </span>
+                <div>
+                  <dt>Starts</dt>
+                  <dd>{new Date(listing.startDate).toLocaleDateString()}</dd>
+                </div>
+              </div>
+            )}
             {listing.deadlineAt && (
               <div>
                 <span className="stat-icon">
@@ -206,6 +228,20 @@ export default async function ListingDetailPage({
                 <div>
                   <dt>Closes</dt>
                   <dd>{new Date(listing.deadlineAt).toLocaleDateString()}</dd>
+                </div>
+              </div>
+            )}
+            {listing.durationDays != null && (
+              <div>
+                <span className="stat-icon">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.25" />
+                    <path d="M8 4.5V8l2.5 1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <div>
+                  <dt>Duration</dt>
+                  <dd>{listing.durationDays} day{listing.durationDays === 1 ? "" : "s"}</dd>
                 </div>
               </div>
             )}
@@ -305,6 +341,7 @@ export default async function ListingDetailPage({
                   isLoggedIn={isLoggedIn}
                   isTender={type?.slug === "tender-procurement-request"}
                   initiallySaved={Boolean(saved)}
+                  isOpen={listing.status === "live"}
                 />
               </div>
             </aside>

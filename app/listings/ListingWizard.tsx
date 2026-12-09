@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import { validateTimeFields, type FieldSchemaEntry, type TimeFieldRules } from "@/lib/listing-fields";
 import DocumentsStep from "./DocumentsStep";
 import ImagesStep from "./ImagesStep";
 
-type ListingType = { id: string; slug: string; name: string; fieldSchema: FieldSchemaEntry[] };
+type ListingType = {
+  id: string;
+  slug: string;
+  name: string;
+  fieldSchema: FieldSchemaEntry[];
+  timeFieldRules: TimeFieldRules;
+};
 type Country = { id: string; code: string; name: string };
 type Sector = { id: string; slug: string; name: string };
 
@@ -31,7 +37,9 @@ type FormState = {
   region: string;
   city: string;
   projectStage: string;
+  startDate: string;
   deadlineAt: string;
+  durationDays: string;
   visibility: "public" | "members_only" | "private";
   isAnonymous: boolean;
   dealSizeAmount: string;
@@ -49,7 +57,9 @@ const EMPTY: FormState = {
   region: "",
   city: "",
   projectStage: "",
+  startDate: "",
   deadlineAt: "",
+  durationDays: "",
   visibility: "public",
   isAnonymous: false,
   dealSizeAmount: "",
@@ -158,7 +168,9 @@ export default function ListingWizard({
       region: form.region || null,
       city: form.city || null,
       projectStage: form.projectStage || null,
+      startDate: form.startDate ? new Date(form.startDate).toISOString() : null,
       deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : null,
+      durationDays: form.durationDays ? Number(form.durationDays) : null,
       visibility: form.visibility,
       isAnonymous: form.isAnonymous,
       dealSizeAmount: form.dealSizeAmount || null,
@@ -197,6 +209,17 @@ export default function ListingWizard({
   }
 
   async function submit() {
+    if (selectedType) {
+      const timeError = validateTimeFields(selectedType.timeFieldRules, {
+        startDate: form.startDate || null,
+        deadlineAt: form.deadlineAt || null,
+        durationDays: form.durationDays ? Number(form.durationDays) : null,
+      });
+      if (timeError) {
+        setError(timeError);
+        return;
+      }
+    }
     const ok = await saveDraft("submit", { submit: true });
     if (ok && listingId) {
       router.push(`/listings/${listingId}/edit?submitted=1`);
@@ -234,6 +257,10 @@ export default function ListingWizard({
     { value: "private", label: "Private (by invitation)" },
   ];
   const visibilitySelected = visibilityOptions.find((o) => o.value === form.visibility);
+
+  function timeRule(type: ListingType | undefined, key: keyof TimeFieldRules): "required" | "optional" | "hidden" {
+    return type?.timeFieldRules?.[key] ?? "optional";
+  }
 
   function openDropdownUp(rootRef: React.RefObject<HTMLDivElement | null>): boolean {
     const el = rootRef.current;
@@ -488,10 +515,38 @@ export default function ListingWizard({
             </div>
           </div>
 
-          <div className="gf-field">
-            <label htmlFor="deadline">Deadline / closing date (optional)</label>
-            <input id="deadline" type="date" value={form.deadlineAt} onChange={(e) => set("deadlineAt", e.target.value)} />
-          </div>
+          {timeRule(selectedType, "startDate") !== "hidden" && (
+            <div className="gf-field">
+              <label htmlFor="startDate">
+                Start date {timeRule(selectedType, "startDate") === "required" ? "(required)" : "(optional)"}
+              </label>
+              <input id="startDate" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
+            </div>
+          )}
+
+          {timeRule(selectedType, "deadlineAt") !== "hidden" && (
+            <div className="gf-field">
+              <label htmlFor="deadline">
+                Deadline / end date {timeRule(selectedType, "deadlineAt") === "required" ? "(required)" : "(optional)"}
+              </label>
+              <input id="deadline" type="date" value={form.deadlineAt} onChange={(e) => set("deadlineAt", e.target.value)} />
+            </div>
+          )}
+
+          {timeRule(selectedType, "durationDays") !== "hidden" && (
+            <div className="gf-field">
+              <label htmlFor="durationDays">
+                Duration (days) {timeRule(selectedType, "durationDays") === "required" ? "(required)" : "(optional)"}
+              </label>
+              <input
+                id="durationDays"
+                type="number"
+                min={1}
+                value={form.durationDays}
+                onChange={(e) => set("durationDays", e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="gf-field">
             <label id="visibility-label">Visibility</label>

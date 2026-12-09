@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { listingTypes, listings } from "@/lib/db/schema";
 import AppBar from "@/app/components/AppBar";
 import ListingTypeForm from "@/app/admin/config/ListingTypeForm";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import type { FieldSchemaEntry, TimeFieldRules } from "@/lib/listing-fields";
 
 export default async function EditListingTypePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,6 +31,7 @@ export default async function EditListingTypePage({ params }: { params: Promise<
             initialName={type.name}
             initialSlug={type.slug}
             initialFieldSchema={type.fieldSchema as FieldSchemaEntry[]}
+            initialTimeFieldRules={type.timeFieldRules as TimeFieldRules}
             usageCount={usage?.n ?? 0}
           />
         </div>

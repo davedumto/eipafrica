@@ -4,6 +4,7 @@ import {
   integer,
   real,
   uniqueIndex,
+  index,
   customType,
 } from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
@@ -198,6 +199,10 @@ export const listingTypes = sqliteTable("listing_types", {
   // Describes the extra/custom fields this listing type exposes, e.g.
   // [{ key: "capacity", label: "Capacity (MW/km/units)", type: "text" }, ...]
   fieldSchema: text("field_schema", { mode: "json" }).notNull().default([]),
+  // Per-field required/optional/hidden rules for the time-based fields
+  // (startDate, deadlineAt, durationDays) on listings of this type, e.g.
+  // { deadlineAt: "required" }. A field omitted here defaults to "optional".
+  timeFieldRules: text("time_field_rules", { mode: "json" }).notNull().default({}),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   createdAt: isoTimestamp("created_at").notNull().$defaultFn(() => new Date()),
@@ -221,56 +226,65 @@ export const sectors = sqliteTable("sectors", {
 
 // ---------- listings ----------
 
-export const listings = sqliteTable("listings", {
-  id: uuidPk(),
-  organizationId: text("organization_id")
-    .notNull()
-    .references(() => organizations.id, { onDelete: "cascade" }),
-  createdByUserId: text("created_by_user_id")
-    .notNull()
-    .references(() => users.id),
-  listingTypeId: text("listing_type_id")
-    .notNull()
-    .references(() => listingTypes.id),
+export const listings = sqliteTable(
+  "listings",
+  {
+    id: uuidPk(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    listingTypeId: text("listing_type_id")
+      .notNull()
+      .references(() => listingTypes.id),
 
-  title: text("title").notNull(),
-  summary: text("summary").notNull(),
-  description: text("description"),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    description: text("description"),
 
-  sectorId: text("sector_id").references(() => sectors.id),
-  countryIds: text("country_ids", { mode: "json" }).notNull().default([]), // uuid[] as JSON, one-or-more countries
-  region: text("region"),
-  city: text("city"),
-  gpsLat: real("gps_lat"),
-  gpsLng: real("gps_lng"),
+    sectorId: text("sector_id").references(() => sectors.id),
+    countryIds: text("country_ids", { mode: "json" }).notNull().default([]), // uuid[] as JSON, one-or-more countries
+    region: text("region"),
+    city: text("city"),
+    gpsLat: real("gps_lat"),
+    gpsLng: real("gps_lng"),
 
-  dealSizeAmount: real("deal_size_amount"),
-  dealSizeCurrency: text("deal_size_currency"),
-  dealSizeUsd: real("deal_size_usd"),
+    dealSizeAmount: real("deal_size_amount"),
+    dealSizeCurrency: text("deal_size_currency"),
+    dealSizeUsd: real("deal_size_usd"),
 
-  projectStage: text("project_stage").$type<ProjectStage>(),
-  deadlineAt: isoTimestamp("deadline_at"),
-  deadlineReminderSentAt: isoTimestamp("deadline_reminder_sent_at"),
+    projectStage: text("project_stage").$type<ProjectStage>(),
+    // startDate / deadlineAt (end date) / durationDays are the three
+    // time fields a listing type can mark required/optional/hidden via
+    // listingTypes.timeFieldRules.
+    startDate: isoTimestamp("start_date"),
+    deadlineAt: isoTimestamp("deadline_at"),
+    durationDays: integer("duration_days"),
+    deadlineReminderSentAt: isoTimestamp("deadline_reminder_sent_at"),
 
-  status: text("status").$type<ListingStatus>().notNull().default("draft"),
-  visibility: text("visibility").$type<ListingVisibility>().notNull().default("public"),
-  isAnonymous: integer("is_anonymous", { mode: "boolean" }).notNull().default(false),
-  isFeatured: integer("is_featured", { mode: "boolean" }).notNull().default(false),
+    status: text("status").$type<ListingStatus>().notNull().default("draft"),
+    visibility: text("visibility").$type<ListingVisibility>().notNull().default("public"),
+    isAnonymous: integer("is_anonymous", { mode: "boolean" }).notNull().default(false),
+    isFeatured: integer("is_featured", { mode: "boolean" }).notNull().default(false),
 
-  // Type-specific extra fields, keyed per listing_types.field_schema
-  extraFields: text("extra_fields", { mode: "json" }).notNull().default({}),
+    // Type-specific extra fields, keyed per listing_types.field_schema
+    extraFields: text("extra_fields", { mode: "json" }).notNull().default({}),
 
-  tags: text("tags", { mode: "json" }).notNull().default([]),
+    tags: text("tags", { mode: "json" }).notNull().default([]),
 
-  reviewComments: text("review_comments"),
-  reviewedByUserId: text("reviewed_by_user_id").references(() => users.id),
-  reviewedAt: isoTimestamp("reviewed_at"),
+    reviewComments: text("review_comments"),
+    reviewedByUserId: text("reviewed_by_user_id").references(() => users.id),
+    reviewedAt: isoTimestamp("reviewed_at"),
 
-  viewCount: integer("view_count").notNull().default(0),
+    viewCount: integer("view_count").notNull().default(0),
 
-  createdAt: isoTimestamp("created_at").notNull().$defaultFn(() => new Date()),
-  updatedAt: isoTimestamp("updated_at").notNull().$defaultFn(() => new Date()),
-});
+    createdAt: isoTimestamp("created_at").notNull().$defaultFn(() => new Date()),
+    updatedAt: isoTimestamp("updated_at").notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [index("listings_status_deadline_idx").on(t.status, t.deadlineAt)],
+);
 
 export const listingsRelations = relations(listings, ({ one, many }) => ({
   organization: one(organizations, {

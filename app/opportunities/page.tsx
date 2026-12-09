@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { and, asc, desc, eq, gte, inArray, like, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countries, listingTypes, listings, organizations, sectors, type ProjectStage } from "@/lib/db/schema";
 import AppBar from "@/app/components/AppBar";
-import { badgeClassForSlug } from "@/lib/listing-fields";
+import { badgeClassForSlug, buildListingQueryString, formatUrgency } from "@/lib/listing-fields";
+import { orderByForListingSort } from "@/lib/db/listing-sort";
 import SortSelect from "./SortSelect";
 
 type SearchParams = {
@@ -16,6 +17,7 @@ type SearchParams = {
   min?: string;
   max?: string;
   sort?: string;
+  closing?: string;
 };
 
 function toArray(v: string | string[] | undefined): string[] {
@@ -30,6 +32,11 @@ const STAGES = [
   { value: "financial_close", label: "Financial close" },
   { value: "construction", label: "Construction" },
   { value: "operational", label: "Operational" },
+];
+
+const CLOSING_WINDOWS = [
+  { value: "week", label: "Closing this week" },
+  { value: "month", label: "Closing this month" },
 ];
 
 export default async function OpportunitiesPage({
@@ -49,6 +56,7 @@ export default async function OpportunitiesPage({
   const min = sp.min ? Number(sp.min) : undefined;
   const max = sp.max ? Number(sp.max) : undefined;
   const sort = sp.sort ?? "newest";
+  const closing = sp.closing === "week" || sp.closing === "month" ? sp.closing : undefined;
 
   const [allTypes, allSectors, allCountries] = await Promise.all([
     db.select().from(listingTypes).orderBy(asc(listingTypes.sortOrder)),
@@ -60,7 +68,24 @@ export default async function OpportunitiesPage({
     ? inArray(listings.visibility, ["public", "members_only"])
     : eq(listings.visibility, "public");
 
-  const conditions = [eq(listings.status, "live"), visibilityClause];
+  const now = new Date();
+
+  const conditions = [
+    // Closed listings stay visible (read-only, no new enquiries — see
+    // EnquiryActions) so people can see what they missed; draft/
+    // pending_review/paused stay hidden from public view.
+    inArray(listings.status, ["live", "closed"]),
+    visibilityClause,
+    // Auto-expiry only applies to "live" listings: once a live listing's
+    // deadline passes it drops out of the default view without needing a
+    // cron job to flip status. A listing already marked "closed" is shown
+    // regardless of its deadline — that's the whole point of showing it.
+    or(
+      eq(listings.status, "closed"),
+      isNull(listings.deadlineAt),
+      gte(listings.deadlineAt, now),
+    )!,
+  ];
 
   if (q) {
     conditions.push(
@@ -106,12 +131,14 @@ export default async function OpportunitiesPage({
     }
   }
 
-  const orderBy =
-    sort === "closing"
-      ? asc(listings.deadlineAt)
-      : sort === "largest"
-        ? desc(listings.dealSizeUsd)
-        : desc(listings.createdAt);
+  if (closing) {
+    const windowEnd = new Date(now);
+    if (closing === "week") windowEnd.setDate(windowEnd.getDate() + 7);
+    else windowEnd.setMonth(windowEnd.getMonth() + 1);
+    conditions.push(gte(listings.deadlineAt, now), lte(listings.deadlineAt, windowEnd));
+  }
+
+  const orderBy = orderByForListingSort(sort);
 
   const rows = await db
     .select({
@@ -130,12 +157,13 @@ export default async function OpportunitiesPage({
       isAnonymous: listings.isAnonymous,
       isFeatured: listings.isFeatured,
       listingTypeId: listings.listingTypeId,
+      status: listings.status,
       orgName: organizations.name,
     })
     .from(listings)
     .innerJoin(organizations, eq(listings.organizationId, organizations.id))
     .where(and(...conditions))
-    .orderBy(desc(listings.isFeatured), orderBy)
+    .orderBy(desc(listings.isFeatured), ...orderBy)
     .limit(60);
 
   const typeById = new Map(allTypes.map((t) => [t.id, t]));
@@ -149,39 +177,23 @@ export default async function OpportunitiesPage({
       .join(", ");
   }
 
-  const qs = (overrides: Partial<Record<string, string>>) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    typeSlugs.forEach((t) => params.append("type", t));
-    sectorSlugs.forEach((s) => params.append("sector", s));
-    countryCodes.forEach((c) => params.append("country", c));
-    stages.forEach((s) => params.append("stage", s));
-    if (min !== undefined) params.set("min", String(min));
-    if (max !== undefined) params.set("max", String(max));
-    if (sort !== "newest") params.set("sort", sort);
-    Object.entries(overrides).forEach(([k, v]) => {
-      if (v === undefined) params.delete(k);
-      else params.set(k, v);
-    });
-    return `?${params.toString()}`;
+  const currentParams = {
+    q: q || undefined,
+    type: typeSlugs,
+    sector: sectorSlugs,
+    country: countryCodes,
+    stage: stages,
+    min: min !== undefined ? String(min) : undefined,
+    max: max !== undefined ? String(max) : undefined,
+    sort,
+    closing,
   };
 
-  function toggled(list: string[], value: string): string[] {
-    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-  }
+  const qs = (overrides: Partial<Record<string, string | undefined>>) =>
+    buildListingQueryString(currentParams, { overrides });
 
-  const multiQs = (key: "type" | "sector" | "country" | "stage", current: string[], value: string) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    (key === "type" ? toggled(typeSlugs, value) : typeSlugs).forEach((v) => params.append("type", v));
-    (key === "sector" ? toggled(sectorSlugs, value) : sectorSlugs).forEach((v) => params.append("sector", v));
-    (key === "country" ? toggled(countryCodes, value) : countryCodes).forEach((v) => params.append("country", v));
-    (key === "stage" ? toggled(stages, value) : stages).forEach((v) => params.append("stage", v));
-    if (min !== undefined) params.set("min", String(min));
-    if (max !== undefined) params.set("max", String(max));
-    if (sort !== "newest") params.set("sort", sort);
-    return `?${params.toString()}`;
-  };
+  const multiQs = (key: "type" | "sector" | "country" | "stage", _current: string[], value: string) =>
+    buildListingQueryString(currentParams, { toggle: { key, value } });
 
   return (
     <div className="appshell">
@@ -190,7 +202,7 @@ export default async function OpportunitiesPage({
         <aside className="ofilters">
           <div className="ofilters-head">
             <h2>Filters</h2>
-            {(typeSlugs.length || sectorSlugs.length || countryCodes.length || stages.length || q || min || max) && (
+            {(typeSlugs.length || sectorSlugs.length || countryCodes.length || stages.length || q || min || max || closing) && (
               <Link className="reset" href="/opportunities">
                 Reset all
               </Link>
@@ -256,6 +268,21 @@ export default async function OpportunitiesPage({
               ))}
             </div>
           </details>
+          <details className="grp" open={Boolean(closing)}>
+            <summary className="lab">
+              Closing{closing && <span className="lab-count">1</span>}
+            </summary>
+            <div className="opts">
+              {CLOSING_WINDOWS.map((w) => (
+                <Link key={w.value} href={qs({ closing: closing === w.value ? undefined : w.value })} scroll={false}>
+                  <label>
+                    <input type="checkbox" readOnly checked={closing === w.value} />
+                    {w.label}
+                  </label>
+                </Link>
+              ))}
+            </div>
+          </details>
         </aside>
 
         <main className="obrowse-main">
@@ -291,6 +318,7 @@ export default async function OpportunitiesPage({
               <input key={`st-${s}`} type="hidden" name="stage" value={s} />
             ))}
             {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
+            {closing && <input type="hidden" name="closing" value={closing} />}
             <button className="btn-outline" type="submit">
               Search
             </button>
@@ -299,11 +327,16 @@ export default async function OpportunitiesPage({
             </div>
           </form>
 
-          {(typeSlugs.length > 0 || sectorSlugs.length > 0 || countryCodes.length > 0 || stages.length > 0 || q) && (
+          {(typeSlugs.length > 0 || sectorSlugs.length > 0 || countryCodes.length > 0 || stages.length > 0 || q || closing) && (
             <div className="active-filters" style={{ marginTop: 24 }}>
               {q && (
                 <Link className="fchip" href={qs({ q: undefined })} scroll={false} aria-pressed="true">
                   “{q}” ×
+                </Link>
+              )}
+              {closing && (
+                <Link className="fchip" href={qs({ closing: undefined })} scroll={false} aria-pressed="true">
+                  {CLOSING_WINDOWS.find((w) => w.value === closing)?.label ?? closing} ×
                 </Link>
               )}
               {typeSlugs.map((t) => (
@@ -344,13 +377,13 @@ export default async function OpportunitiesPage({
                     : r.dealSizeUsd
                       ? `$${Number(r.dealSizeUsd).toLocaleString()}`
                       : null;
-                const closing = r.deadlineAt
-                  ? `Closes ${new Date(r.deadlineAt).toLocaleDateString()}`
-                  : null;
+                const urgency = formatUrgency(r.deadlineAt);
+                const isClosed = r.status === "closed";
                 return (
                   <Link key={r.id} href={`/opportunities/${r.id}`} className="o-card">
                     <div className="head">
                       {type && <span className={`badge ${badgeClassForSlug(type.slug)}`}>{type.name}</span>}
+                      {isClosed && <span className="badge badge-status-closed">Closed</span>}
                       {r.isFeatured && <span className="featured-tag">★ Featured</span>}
                     </div>
                     <h3>{r.title}</h3>
@@ -362,7 +395,9 @@ export default async function OpportunitiesPage({
                     <p className="summ">{r.summary}</p>
                     <div className="foot">
                       <span className="z">{deal ?? "—"}</span>
-                      {closing && <span className="closing">{closing}</span>}
+                      {!isClosed && urgency && (
+                        <span className={`closing closing--${urgency.level}`}>{urgency.label}</span>
+                      )}
                     </div>
                   </Link>
                 );
