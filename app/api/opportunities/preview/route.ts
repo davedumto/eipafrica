@@ -1,10 +1,37 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { countries, listingTypes, listings, organizations, sectors } from "@/lib/db/schema";
 
-const PREVIEW_LIMIT = 12;
+const PREVIEW_LIMIT = 5;
+
+async function fetchPreviewRows(status: "live" | "closed", visibilityClause: SQL) {
+  return db
+    .select({
+      id: listings.id,
+      title: listings.title,
+      dealSizeUsd: listings.dealSizeUsd,
+      dealSizeAmount: listings.dealSizeAmount,
+      dealSizeCurrency: listings.dealSizeCurrency,
+      projectStage: listings.projectStage,
+      region: listings.region,
+      countryIds: listings.countryIds,
+      isAnonymous: listings.isAnonymous,
+      listingTypeId: listings.listingTypeId,
+      sectorId: listings.sectorId,
+      orgName: organizations.name,
+      orgIsVerified: organizations.isVerified,
+      isFeatured: listings.isFeatured,
+      createdAt: listings.createdAt,
+      status: listings.status,
+    })
+    .from(listings)
+    .innerJoin(organizations, eq(listings.organizationId, organizations.id))
+    .where(and(eq(listings.status, status), visibilityClause))
+    .orderBy(desc(listings.isFeatured), desc(listings.createdAt))
+    .limit(PREVIEW_LIMIT);
+}
 
 export async function GET() {
   const session = await auth();
@@ -14,30 +41,17 @@ export async function GET() {
     ? inArray(listings.visibility, ["public", "members_only"])
     : eq(listings.visibility, "public");
 
-  const [rows, allTypes, allSectors, allCountries] = await Promise.all([
-    db
-      .select({
-        id: listings.id,
-        title: listings.title,
-        dealSizeUsd: listings.dealSizeUsd,
-        dealSizeAmount: listings.dealSizeAmount,
-        dealSizeCurrency: listings.dealSizeCurrency,
-        projectStage: listings.projectStage,
-        region: listings.region,
-        countryIds: listings.countryIds,
-        isAnonymous: listings.isAnonymous,
-        listingTypeId: listings.listingTypeId,
-        sectorId: listings.sectorId,
-        orgName: organizations.name,
-        orgIsVerified: organizations.isVerified,
-        isFeatured: listings.isFeatured,
-        createdAt: listings.createdAt,
-      })
-      .from(listings)
-      .innerJoin(organizations, eq(listings.organizationId, organizations.id))
-      .where(and(eq(listings.status, "live"), visibilityClause))
-      .orderBy(desc(listings.isFeatured), desc(listings.createdAt))
-      .limit(PREVIEW_LIMIT),
+  let rows = await fetchPreviewRows("live", visibilityClause);
+  // No live listings yet — fall back to showing recently closed ones so the
+  // homepage preview isn't just an empty state, clearly marked per-row as
+  // closed (see OpportunitiesTable's "Closed" badge).
+  let fellBackToClosed = false;
+  if (rows.length === 0) {
+    rows = await fetchPreviewRows("closed", visibilityClause);
+    fellBackToClosed = rows.length > 0;
+  }
+
+  const [allTypes, allSectors, allCountries] = await Promise.all([
     db.select({ id: listingTypes.id, slug: listingTypes.slug, name: listingTypes.name }).from(listingTypes),
     db.select({ id: sectors.id, slug: sectors.slug, name: sectors.name }).from(sectors),
     db.select({ id: countries.id, name: countries.name }).from(countries),
@@ -74,11 +88,13 @@ export async function GET() {
       orgName: r.isAnonymous ? "Anonymous developer" : r.orgName,
       isVerified: r.orgIsVerified,
       isFeatured: r.isFeatured,
+      isClosed: r.status === "closed",
     };
   });
 
   return NextResponse.json({
     items,
+    fellBackToClosed,
     types: allTypes.map((t) => ({ slug: t.slug, name: t.name })),
     sectors: allSectors.map((s) => ({ slug: s.slug, name: s.name })),
   });

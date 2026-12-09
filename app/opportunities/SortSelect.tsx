@@ -6,7 +6,9 @@ import { startNavProgress } from "@/app/components/NavProgress";
 
 const SORT_OPTIONS = [
   { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
   { value: "closing", label: "Closing soon" },
+  { value: "closing_latest", label: "Closing latest" },
   { value: "largest", label: "Largest deal size" },
 ];
 

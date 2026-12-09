@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { countries, listingTypes, listings, organizationMembers, sectors } from "@/lib/db/schema";
 import AppBar from "@/app/components/AppBar";
 import ListingEditForm from "@/app/listings/ListingEditForm";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import type { FieldSchemaEntry, TimeFieldRules } from "@/lib/listing-fields";
 
 export default async function EditListingPage({
   params,
@@ -100,6 +100,7 @@ export default async function EditListingPage({
               slug: listingType.slug,
               name: listingType.name,
               fieldSchema: listingType.fieldSchema as FieldSchemaEntry[],
+              timeFieldRules: listingType.timeFieldRules as TimeFieldRules,
             }}
             countries={allCountries}
             sectors={allSectors}
@@ -112,7 +113,9 @@ export default async function EditListingPage({
               region: listing.region ?? "",
               city: listing.city ?? "",
               projectStage: listing.projectStage ?? "",
+              startDate: listing.startDate ? new Date(listing.startDate).toISOString().slice(0, 10) : "",
               deadlineAt: listing.deadlineAt ? new Date(listing.deadlineAt).toISOString().slice(0, 10) : "",
+              durationDays: listing.durationDays != null ? String(listing.durationDays) : "",
               visibility: listing.visibility,
               isAnonymous: listing.isAnonymous,
               dealSizeAmount: listing.dealSizeAmount != null ? String(listing.dealSizeAmount) : "",

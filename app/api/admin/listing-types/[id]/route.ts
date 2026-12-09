@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listingTypes, listings } from "@/lib/db/schema";
-import { slugify, validateFieldSchema } from "../route";
+import { slugify, validateFieldSchema, validateTimeFieldRules } from "../route";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -51,6 +51,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: "Invalid field schema." }, { status: 400 });
     }
     update.fieldSchema = fieldSchema;
+  }
+
+  if ("timeFieldRules" in body) {
+    const timeFieldRules = validateTimeFieldRules(body.timeFieldRules);
+    if (timeFieldRules === null) {
+      return NextResponse.json({ error: "Invalid time field rules." }, { status: 400 });
+    }
+    update.timeFieldRules = timeFieldRules;
   }
 
   if (Object.keys(update).length === 0) {

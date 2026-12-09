@@ -3,7 +3,23 @@ import { desc, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listingTypes } from "@/lib/db/schema";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import type { FieldSchemaEntry, TimeFieldRule, TimeFieldRules } from "@/lib/listing-fields";
+
+const TIME_FIELD_KEYS = ["startDate", "deadlineAt", "durationDays"] as const;
+const VALID_TIME_RULES = new Set<TimeFieldRule>(["required", "optional", "hidden"]);
+
+export function validateTimeFieldRules(raw: unknown): TimeFieldRules | null {
+  if (raw === undefined) return {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const out: TimeFieldRules = {};
+  for (const key of Object.keys(r)) {
+    if (!TIME_FIELD_KEYS.includes(key as (typeof TIME_FIELD_KEYS)[number])) return null;
+    if (!VALID_TIME_RULES.has(r[key] as TimeFieldRule)) return null;
+    out[key as (typeof TIME_FIELD_KEYS)[number]] = r[key] as TimeFieldRule;
+  }
+  return out;
+}
 
 export function slugify(input: string): string {
   return input
@@ -65,6 +81,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid field schema." }, { status: 400 });
   }
 
+  const timeFieldRules = validateTimeFieldRules(body.timeFieldRules);
+  if (timeFieldRules === null) {
+    return NextResponse.json({ error: "Invalid time field rules." }, { status: 400 });
+  }
+
   const existing = await db.select({ id: listingTypes.id }).from(listingTypes).where(eq(listingTypes.slug, slug)).limit(1);
   if (existing.length) {
     return NextResponse.json({ error: `A listing type with slug "${slug}" already exists.` }, { status: 409 });
@@ -82,6 +103,7 @@ export async function POST(req: Request) {
       name,
       slug,
       fieldSchema,
+      timeFieldRules,
       sortOrder: (maxSort?.s ?? 0) + 1,
       isActive: true,
     })

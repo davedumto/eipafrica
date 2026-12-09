@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { countries, listingTypes, sectors } from "@/lib/db/schema";
 import AppBar from "@/app/components/AppBar";
 import ListingWizard from "@/app/listings/ListingWizard";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import type { FieldSchemaEntry, TimeFieldRules } from "@/lib/listing-fields";
 
 export default async function NewListingPage() {
   const session = await auth();
@@ -34,6 +34,7 @@ export default async function NewListingPage() {
               slug: t.slug,
               name: t.name,
               fieldSchema: t.fieldSchema as FieldSchemaEntry[],
+              timeFieldRules: t.timeFieldRules as TimeFieldRules,
             }))}
             countries={allCountries}
             sectors={allSectors}

@@ -3,7 +3,19 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/app/components/Toaster";
-import type { FieldSchemaEntry } from "@/lib/listing-fields";
+import type { FieldSchemaEntry, TimeFieldRule, TimeFieldRules } from "@/lib/listing-fields";
+
+const TIME_FIELDS: { key: keyof TimeFieldRules; label: string }[] = [
+  { key: "startDate", label: "Start date" },
+  { key: "deadlineAt", label: "End date / deadline" },
+  { key: "durationDays", label: "Duration" },
+];
+
+const TIME_RULE_OPTIONS: { value: TimeFieldRule; label: string }[] = [
+  { value: "optional", label: "Optional" },
+  { value: "required", label: "Required" },
+  { value: "hidden", label: "Hidden" },
+];
 
 const FIELD_TYPES: { value: FieldSchemaEntry["type"]; label: string }[] = [
   { value: "text", label: "Text" },
@@ -37,6 +49,7 @@ export default function ListingTypeForm({
   initialName,
   initialSlug,
   initialFieldSchema,
+  initialTimeFieldRules,
   usageCount,
 }: {
   mode: "create" | "edit";
@@ -44,6 +57,7 @@ export default function ListingTypeForm({
   initialName?: string;
   initialSlug?: string;
   initialFieldSchema?: FieldSchemaEntry[];
+  initialTimeFieldRules?: TimeFieldRules;
   usageCount?: number;
 }) {
   const router = useRouter();
@@ -53,6 +67,7 @@ export default function ListingTypeForm({
   const [fields, setFields] = useState<DraftField[]>(
     (initialFieldSchema ?? []).map((f) => ({ ...f, _id: newId() })),
   );
+  const [timeFieldRules, setTimeFieldRules] = useState<TimeFieldRules>(initialTimeFieldRules ?? {});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,6 +125,7 @@ export default function ListingTypeForm({
       name: name.trim(),
       slug: slug.trim() || slugify(name),
       fieldSchema: fields.map(({ _id, ...rest }) => rest),
+      timeFieldRules,
     };
 
     const res = await fetch(mode === "create" ? "/api/admin/listing-types" : `/api/admin/listing-types/${id}`, {
@@ -203,6 +219,37 @@ export default function ListingTypeForm({
       <button type="button" className="btn-outline" style={{ marginTop: 16 }} onClick={addField}>
         + Add field
       </button>
+
+      <h3 style={{ marginTop: 32, fontSize: 18, fontFamily: "var(--serif)" }}>Time fields</h3>
+      <p style={{ marginTop: 6, fontSize: 13, color: "var(--on-bone-faint)" }}>
+        Controls whether start date, end date / deadline, and duration are required, optional, or hidden for
+        listings of this type.
+      </p>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
+        {TIME_FIELDS.map(({ key, label }) => {
+          const current = timeFieldRules[key] ?? "optional";
+          return (
+            <div key={key} style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, minWidth: 160 }}>{label}</span>
+              <div style={{ display: "flex", gap: 8 }} role="group" aria-label={`${label} requirement`}>
+                {TIME_RULE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={current === opt.value ? "btn-primary" : "btn-outline"}
+                    style={{ minHeight: 34, padding: "0 14px", fontSize: 13 }}
+                    aria-pressed={current === opt.value}
+                    onClick={() => setTimeFieldRules((r) => ({ ...r, [key]: opt.value }))}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       {error && (
         <p

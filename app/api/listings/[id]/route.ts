@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { listings, organizationMembers } from "@/lib/db/schema";
+import { listings, listingTypes, organizationMembers } from "@/lib/db/schema";
+import { validateTimeFields, type TimeFieldRules } from "@/lib/listing-fields";
 
 const EDITABLE_FIELDS = [
   "title",
@@ -16,7 +17,9 @@ const EDITABLE_FIELDS = [
   "dealSizeCurrency",
   "dealSizeUsd",
   "projectStage",
+  "startDate",
   "deadlineAt",
+  "durationDays",
   "visibility",
   "isAnonymous",
   "extraFields",
@@ -65,9 +68,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (key in body) update[key] = body[key];
   }
 
-  // JSON has no Date type — deadlineAt arrives as an ISO string (or null)
-  // and must be converted to a real Date before Drizzle's timestamp column
-  // can serialize it (it calls .toISOString() on the value internally).
+  // JSON has no Date type — startDate/deadlineAt arrive as ISO strings (or
+  // null) and must be converted to real Dates before Drizzle's timestamp
+  // columns can serialize them (they call .toISOString() internally).
+  if ("startDate" in update) {
+    update.startDate = update.startDate ? new Date(update.startDate as string) : null;
+  }
   if ("deadlineAt" in update) {
     update.deadlineAt = update.deadlineAt ? new Date(update.deadlineAt as string) : null;
   }
@@ -81,6 +87,21 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         { status: 400 },
       );
     }
+
+    const [listingType] = await db
+      .select()
+      .from(listingTypes)
+      .where(eq(listingTypes.id, listing.listingTypeId))
+      .limit(1);
+    const timeError = validateTimeFields((listingType?.timeFieldRules as TimeFieldRules) ?? {}, {
+      startDate: ("startDate" in update ? (update.startDate as Date | null) : listing.startDate)?.toString() ?? null,
+      deadlineAt: ("deadlineAt" in update ? (update.deadlineAt as Date | null) : listing.deadlineAt)?.toString() ?? null,
+      durationDays: ("durationDays" in update ? (update.durationDays as number | null) : listing.durationDays) ?? null,
+    });
+    if (timeError) {
+      return NextResponse.json({ error: timeError }, { status: 400 });
+    }
+
     update.status = "pending_review";
   } else if (listing.status === "live") {
     // Editing a live listing pulls it back into review — the admin's

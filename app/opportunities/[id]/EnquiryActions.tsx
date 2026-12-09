@@ -28,11 +28,13 @@ export default function EnquiryActions({
   isLoggedIn,
   isTender,
   initiallySaved,
+  isOpen = true,
 }: {
   listingId: string;
   isLoggedIn: boolean;
   isTender: boolean;
   initiallySaved: boolean;
+  isOpen?: boolean;
 }) {
   const router = useRouter();
   const [modal, setModal] = useState<ModalKind>(null);
@@ -96,10 +98,26 @@ export default function EnquiryActions({
 
   return (
     <>
-      <button className="btn-primary" type="button" onClick={() => open("interest")} disabled={sent.interest}>
+      {!isOpen && (
+        <p className="eyebrow" style={{ color: "var(--on-bone-faint)", textTransform: "none", marginBottom: 4 }}>
+          This opportunity is closed. You can still save or share it, but new enquiries aren&rsquo;t accepted.
+        </p>
+      )}
+      <button
+        className="btn-primary"
+        type="button"
+        onClick={() => open("interest")}
+        disabled={!isOpen || sent.interest}
+      >
         {sent.interest ? "Interest sent" : "Express interest"}
       </button>
-      <button className="btn-outline" type="button" onClick={() => open("question")} disabled={sent.question} style={{ gap: 8 }}>
+      <button
+        className="btn-outline"
+        type="button"
+        onClick={() => open("question")}
+        disabled={!isOpen || sent.question}
+        style={{ gap: 8 }}
+      >
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M2 3h12v8H5.5L2 14V3Z" strokeLinejoin="round" />
           <path d="M5 6.5h6M5 9h4" strokeLinecap="round" />
@@ -110,7 +128,7 @@ export default function EnquiryActions({
         className="btn-outline"
         type="button"
         onClick={() => open("document_request")}
-        disabled={sent.document_request}
+        disabled={!isOpen || sent.document_request}
         style={{ gap: 8 }}
       >
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -119,7 +137,7 @@ export default function EnquiryActions({
         </svg>
         {sent.document_request ? "Request sent" : "Request documents"}
       </button>
-      {isTender && (
+      {isTender && isOpen && (
         <p className="eyebrow" style={{ color: "var(--on-bone-faint)", textTransform: "none" }}>
           Bid submission is coming soon.
         </p>
