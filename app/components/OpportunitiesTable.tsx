@@ -19,9 +19,16 @@ type PreviewItem = {
   isVerified: boolean;
   isFeatured: boolean;
   isClosed: boolean;
+  coverImageUrl: string | null;
 };
 
 type PreviewOption = { slug: string; name: string };
+
+const PLACEHOLDER_IMAGES = [
+  "/placeholders/placeholder-1.avif",
+  "/placeholders/placeholder-2.webp",
+  "/placeholders/placeholder-3.webp",
+];
 
 const SIZE_OPTIONS = [
   { value: "any", label: "Any size" },
@@ -235,8 +242,13 @@ export default function OpportunitiesTable() {
           )}
           {!loading &&
             !error &&
-            out.map((l) => (
-              <Link href={`/opportunities/${l.id}`} className="row" key={l.id} role="row">
+            out.map((l, i) => (
+              <Link href={`/opportunities/${l.id}`} className="row row--hover-image" key={l.id} role="row">
+                <span
+                  className="row-bg"
+                  style={{ backgroundImage: `url(${l.coverImageUrl ?? PLACEHOLDER_IMAGES[i % PLACEHOLDER_IMAGES.length]})` }}
+                  aria-hidden="true"
+                />
                 <span className="type">{l.typeName}</span>
                 <span className="ttl">
                   <span className="t">

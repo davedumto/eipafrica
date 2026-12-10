@@ -1054,6 +1054,63 @@
     background: rgba(16, 17, 20, 0.045);
     border-bottom-color: transparent;
   }
+  .row-bg {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row--hover-image {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      transition: padding 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.15s;
+    }
+    .row--hover-image:hover {
+      padding-top: 100px;
+      background: transparent;
+    }
+    .row-bg {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transform: scale(1.06);
+      transition: opacity 0.35s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .row-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(16, 17, 20, 0.15) 0%, rgba(16, 17, 20, 0.78) 100%);
+    }
+    .row--hover-image:hover .row-bg {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .row--hover-image:hover .type,
+    .row--hover-image:hover .ttl .t,
+    .row--hover-image:hover .ttl-meta,
+    .row--hover-image:hover .c,
+    .row--hover-image:hover .z,
+    .row--hover-image:hover .s,
+    .row--hover-image:hover .v {
+      color: #fff;
+    }
+    .row--hover-image:hover .v svg {
+      color: #8fd99a;
+    }
+    .row--hover-image:hover .ttl-meta .closed-flag {
+      color: rgba(255, 255, 255, 0.75);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .row--hover-image,
+      .row-bg {
+        transition: none;
+      }
+    }
+  }
   .row.head {
     padding: 24px 36px 16px;
     border-top: 0;
@@ -1075,6 +1132,7 @@
     text-transform: uppercase;
     justify-self: start;
     opacity: 0.75;
+    transition: color 0.25s ease;
   }
   .row .badge {
     justify-self: start;
@@ -1092,6 +1150,7 @@
     letter-spacing: 0;
     line-height: 1.25;
     display: block;
+    transition: color 0.25s ease;
   }
   .row .ttl-meta {
     display: flex;
@@ -1104,9 +1163,11 @@
     color: var(--on-bone-faint);
     font-weight: 400;
     text-transform: uppercase;
+    transition: color 0.25s ease;
   }
   .row .ttl-meta .closed-flag {
     color: var(--on-bone-muted);
+    transition: color 0.25s ease;
   }
   .row .foot-meta {
     display: contents;
@@ -1116,10 +1177,12 @@
     font-family: var(--sans);
     font-size: 13px;
     color: var(--on-bone-muted);
+    transition: color 0.25s ease;
   }
   .row .z {
     font-family: var(--serif);
     font-size: 21px;
+    transition: color 0.25s ease;
   }
   .row .v {
     font-family: var(--sans);
@@ -1131,9 +1194,11 @@
     display: flex;
     align-items: center;
     gap: 5px;
+    transition: color 0.25s ease;
   }
   .row .v svg {
     color: #3f7a4a;
+    transition: color 0.25s ease;
   }
   .empty {
     padding: 40px 0;
@@ -2422,6 +2487,81 @@
   .closing--overdue {
     color: var(--on-bone-muted);
     text-decoration: line-through;
+  }
+  .o-card-bg,
+  .o-card-hover-title {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    /* The card's box (size, padding, flex layout) never changes between
+       hover states — only opacity/visibility toggle on two layers stacked
+       via z-index. A layout shift here would move the card out from under
+       the cursor and cause hover/un-hover to flicker in a feedback loop. */
+    .o-card--hover-image {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      min-height: 260px;
+      transition: transform 0.25s, box-shadow 0.25s;
+    }
+    .o-card-bg {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-size: cover;
+      background-position: center;
+      background-color: var(--card);
+      opacity: 0;
+      transform: scale(1.06);
+      transition: opacity 0.35s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .o-card-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(16, 17, 20, 0) 40%, rgba(16, 17, 20, 0.85) 100%);
+    }
+    .o-card--hover-image:hover .o-card-bg {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .o-card-content {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      transition: opacity 0.2s ease, visibility 0.2s;
+    }
+    .o-card--hover-image:hover .o-card-content {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .o-card-hover-title {
+      display: block;
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 28px;
+      font-family: var(--serif);
+      font-size: 22px;
+      line-height: 1.15;
+      color: #fff;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .o-card--hover-image:hover .o-card-hover-title {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .o-card--hover-image,
+      .o-card-bg,
+      .o-card-content,
+      .o-card-hover-title {
+        transition: none;
+      }
+    }
   }
 
   /* listing detail */

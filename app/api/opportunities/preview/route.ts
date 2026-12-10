@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { countries, listingTypes, listings, organizations, sectors } from "@/lib/db/schema";
+import { countries, listingImages, listingTypes, listings, organizations, sectors } from "@/lib/db/schema";
 
 const PREVIEW_LIMIT = 5;
 
@@ -51,15 +51,27 @@ export async function GET() {
     fellBackToClosed = rows.length > 0;
   }
 
-  const [allTypes, allSectors, allCountries] = await Promise.all([
+  const [allTypes, allSectors, allCountries, coverImages] = await Promise.all([
     db.select({ id: listingTypes.id, slug: listingTypes.slug, name: listingTypes.name }).from(listingTypes),
     db.select({ id: sectors.id, slug: sectors.slug, name: sectors.name }).from(sectors),
     db.select({ id: countries.id, name: countries.name }).from(countries),
+    rows.length
+      ? db
+          .select({ listingId: listingImages.listingId, url: listingImages.url })
+          .from(listingImages)
+          .where(inArray(listingImages.listingId, rows.map((r) => r.id)))
+          .orderBy(asc(listingImages.sortOrder), asc(listingImages.createdAt))
+      : Promise.resolve([]),
   ]);
 
   const typeById = new Map(allTypes.map((t) => [t.id, t]));
   const sectorById = new Map(allSectors.map((s) => [s.id, s]));
   const countryById = new Map(allCountries.map((c) => [c.id, c.name]));
+  // First row per listing wins (ordered by sortOrder above) — the cover image.
+  const coverImageByListingId = new Map<string, string>();
+  for (const img of coverImages) {
+    if (!coverImageByListingId.has(img.listingId)) coverImageByListingId.set(img.listingId, img.url);
+  }
 
   const items = rows.map((r) => {
     const type = typeById.get(r.listingTypeId);
@@ -89,6 +101,7 @@ export async function GET() {
       isVerified: r.orgIsVerified,
       isFeatured: r.isFeatured,
       isClosed: r.status === "closed",
+      coverImageUrl: coverImageByListingId.get(r.id) ?? null,
     };
   });
 

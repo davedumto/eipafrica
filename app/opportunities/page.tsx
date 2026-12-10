@@ -2,7 +2,7 @@ import Link from "next/link";
 import { and, asc, desc, eq, gte, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { countries, listingTypes, listings, organizations, sectors, type ProjectStage } from "@/lib/db/schema";
+import { countries, listingImages, listingTypes, listings, organizations, sectors, type ProjectStage } from "@/lib/db/schema";
 import AppBar from "@/app/components/AppBar";
 import { badgeClassForSlug, buildListingQueryString, formatUrgency } from "@/lib/listing-fields";
 import { orderByForListingSort } from "@/lib/db/listing-sort";
@@ -37,6 +37,12 @@ const STAGES = [
 const CLOSING_WINDOWS = [
   { value: "week", label: "Closing this week" },
   { value: "month", label: "Closing this month" },
+];
+
+const PLACEHOLDER_IMAGES = [
+  "/placeholders/placeholder-1.avif",
+  "/placeholders/placeholder-2.webp",
+  "/placeholders/placeholder-3.webp",
 ];
 
 export default async function OpportunitiesPage({
@@ -165,6 +171,19 @@ export default async function OpportunitiesPage({
     .where(and(...conditions))
     .orderBy(desc(listings.isFeatured), ...orderBy)
     .limit(60);
+
+  const coverImages = rows.length
+    ? await db
+        .select({ listingId: listingImages.listingId, url: listingImages.url })
+        .from(listingImages)
+        .where(inArray(listingImages.listingId, rows.map((r) => r.id)))
+        .orderBy(asc(listingImages.sortOrder), asc(listingImages.createdAt))
+    : [];
+  // First row per listing wins (ordered by sortOrder above) — the cover image.
+  const coverImageByListingId = new Map<string, string>();
+  for (const img of coverImages) {
+    if (!coverImageByListingId.has(img.listingId)) coverImageByListingId.set(img.listingId, img.url);
+  }
 
   const typeById = new Map(allTypes.map((t) => [t.id, t]));
   const countryIdToCountry = new Map(allCountries.map((c) => [c.id, c]));
@@ -369,7 +388,7 @@ export default async function OpportunitiesPage({
             <div className="empty">No opportunities match these filters yet. Try widening your search.</div>
           ) : (
             <div className="card-grid">
-              {rows.map((r) => {
+              {rows.map((r, i) => {
                 const type = typeById.get(r.listingTypeId);
                 const deal =
                   r.dealSizeAmount && r.dealSizeCurrency
@@ -379,26 +398,37 @@ export default async function OpportunitiesPage({
                       : null;
                 const urgency = formatUrgency(r.deadlineAt);
                 const isClosed = r.status === "closed";
+                const coverImageUrl = coverImageByListingId.get(r.id) ?? PLACEHOLDER_IMAGES[i % PLACEHOLDER_IMAGES.length];
                 return (
-                  <Link key={r.id} href={`/opportunities/${r.id}`} className="o-card">
-                    <div className="head">
-                      {type && <span className={`badge ${badgeClassForSlug(type.slug)}`}>{type.name}</span>}
-                      {isClosed && <span className="badge badge-status-closed">Closed</span>}
-                      {r.isFeatured && <span className="featured-tag">★ Featured</span>}
+                  <Link key={r.id} href={`/opportunities/${r.id}`} className="o-card o-card--hover-image">
+                    <span
+                      className="o-card-bg"
+                      style={{ backgroundImage: `url(${coverImageUrl})` }}
+                      aria-hidden="true"
+                    />
+                    <div className="o-card-content">
+                      <div className="head">
+                        {type && <span className={`badge ${badgeClassForSlug(type.slug)}`}>{type.name}</span>}
+                        {isClosed && <span className="badge badge-status-closed">Closed</span>}
+                        {r.isFeatured && <span className="featured-tag">★ Featured</span>}
+                      </div>
+                      <h3>{r.title}</h3>
+                      <div className="meta">
+                        <span>{countryNames(r.countryIds) || r.region || "—"}</span>
+                        {r.projectStage && <span>{r.projectStage.replace("_", " ")}</span>}
+                        {!r.isAnonymous && <span>{r.orgName}</span>}
+                      </div>
+                      <p className="summ">{r.summary}</p>
+                      <div className="foot">
+                        <span className="z">{deal ?? "—"}</span>
+                        {!isClosed && urgency && (
+                          <span className={`closing closing--${urgency.level}`}>{urgency.label}</span>
+                        )}
+                      </div>
                     </div>
-                    <h3>{r.title}</h3>
-                    <div className="meta">
-                      <span>{countryNames(r.countryIds) || r.region || "—"}</span>
-                      {r.projectStage && <span>{r.projectStage.replace("_", " ")}</span>}
-                      {!r.isAnonymous && <span>{r.orgName}</span>}
-                    </div>
-                    <p className="summ">{r.summary}</p>
-                    <div className="foot">
-                      <span className="z">{deal ?? "—"}</span>
-                      {!isClosed && urgency && (
-                        <span className={`closing closing--${urgency.level}`}>{urgency.label}</span>
-                      )}
-                    </div>
+                    <span className="o-card-hover-title" aria-hidden="true">
+                      {r.title}
+                    </span>
                   </Link>
                 );
               })}
